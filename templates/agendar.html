@@ -3,7 +3,7 @@
 {% else %}<h1>Novo agendamento</h1>{% endif %}
 <form method="get">
 {% if not reagendar %}
-<label>Serviço <select name="servico">{% for s in servicos %}<option value="{{s.id}}" {% if sel.get('servico')==s.id|string %}selected{% endif %}>{{s.nome}} — R$ {{'%.2f'|format(s.preco)}} ({{s.duracao_min}} min)</option>{% endfor %}</select></label>
+<label>Serviço <select name="servico">{% for s in servicos %}<option value="{{s.id}}" {% if sel.get('servico')==s.id|string %}selected{% endif %}>{{s.nome}} — R$ {{(s.preco)|brl}} ({{s.duracao_min}} min)</option>{% endfor %}</select></label>
 <label>Barbeiro <select name="barbeiro">{% for b in barbeiros %}<option value="{{b.id}}" {% if sel.get('barbeiro')==b.id|string %}selected{% endif %}>{{b.nome}}</option>{% endfor %}</select></label>
 {% endif %}
 <label>Dia <input type="date" name="dia" value="{{ sel.get('dia','') }}" required></label><button>Ver horários</button></form>

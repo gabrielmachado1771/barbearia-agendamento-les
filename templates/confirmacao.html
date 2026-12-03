@@ -1,3 +1,4 @@
 {% extends 'base.html' %}{% block corpo %}<h1>Agendamento confirmado</h1>
-<p><b>{{ s.nome }}</b> com {{ b.nome }}<br>{{ ag.inicio.strftime('%d/%m/%Y às %H:%M') }} — R$ {{ '%.2f'|format(s.preco) }}</p>
+<p><b>{{ s.nome }}</b> com {{ b.nome }}<br>{{ ag.inicio.strftime('%d/%m/%Y às %H:%M') }} — R$ {{ (ag.valor if ag.valor is not none else s.preco)|brl }}</p>
+<p>Você vai receber um lembrete por e-mail um dia antes.</p>
 <a href="/meus-agendamentos">Ver meus agendamentos</a>{% endblock %}

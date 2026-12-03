@@ -3,6 +3,8 @@ header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:s
 header a{color:#fff;text-decoration:none;margin-right:12px}.logo{font-weight:700;color:#d6a64a!important}
 nav{display:flex;flex-wrap:wrap;align-items:center}main{max-width:900px;margin:0 auto;padding:16px}
 label{display:block;margin:8px 0}input,select,button{font:inherit;padding:6px 8px}button{background:#1b2540;color:#fff;border:0;border-radius:4px;cursor:pointer}
-.aviso{background:#fff4dc;border-left:4px solid #d6a64a;padding:8px}table{width:100%;border-collapse:collapse;margin:12px 0}td{border-bottom:1px solid #ddd;padding:6px}
+.aviso{background:#fff4dc;border-left:4px solid #d6a64a;padding:8px}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left}
 .horarios{display:flex;flex-wrap:wrap;gap:8px}.horarios label{background:#fff;border:1px solid #ccc;padding:6px 10px;border-radius:4px}.inline{display:inline}
-@media(max-width:600px){table,tr,td{display:block}}
+.cards{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.cards div{background:#fff;border:1px solid #ddd;border-radius:6px;padding:10px 14px;min-width:130px;font-size:.9em;color:#555}
+.cards b{display:block;font-size:1.4em;color:#1b2540}
+@media(max-width:600px){table,tr,td,th{display:block}}

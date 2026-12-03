@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% block corpo %}<h1>Lembretes por e-mail</h1>
+<p>O sistema manda um e-mail para o cliente quando faltam menos de 24h para o horário. No servidor isso roda sozinho de hora em hora; aqui dá para disparar na hora.</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Enviar lembretes pendentes ({{ pendentes|length }})</button></form>
+{% if enviados %}<h2>Enviados agora</h2><table>{% for l in enviados %}<tr><td>{{ l.para }}</td><td>{{ l.assunto }}</td></tr>{% endfor %}</table>{% endif %}
+{% if falhas %}<h2>Não enviados</h2><table>{% for l, motivo in falhas %}<tr><td>{{ l.para }}</td><td>{{ motivo }}</td></tr>{% endfor %}</table>{% endif %}
+<h2>Aguardando envio</h2>{% if not pendentes %}<p>Nenhum agendamento nas próximas 24h sem lembrete.</p>{% endif %}
+<table>{% for a in pendentes %}<tr><td>{{ a.inicio.strftime('%d/%m %H:%M') }}</td><td>{{ cli(a.cliente_id)['nome'] }}</td><td>{{ serv(a.servico_id).nome }}</td><td>{{ barb(a.barbeiro_id).nome }}</td></tr>{% endfor %}</table>{% endblock %}

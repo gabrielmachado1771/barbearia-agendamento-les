@@ -1,12 +1,14 @@
 import sqlite3
 from datetime import datetime, date, time, timedelta
 
-from modelos import Agendamento, Barbeiro, Servico, Folga
+from modelos import Agendamento, Barbeiro, Servico, Folga, Lembrete, LinhaRelatorio, Relatorio
 
 ABRE = time(9, 0)
 FECHA = time(18, 0)
 PASSO_MIN = 30
 ANTECEDENCIA_CANCELAMENTO_H = 2
+JANELA_LEMBRETE_H = 24
+MAX_DIAS_RELATORIO = 366
 
 
 class ErroRegra(Exception):
@@ -85,7 +87,8 @@ class AgendaService:
             if inicio not in self.gerar_horarios(barbeiro_id, servico_id, inicio.date()):
                 raise ErroRegra("Esse horário não está mais disponível. Escolha outro.")
             ag = self.repo.inserir_agendamento(Agendamento(
-                None, cliente_id, barbeiro_id, servico_id, inicio, inicio + timedelta(minutes=serv.duracao_min)))
+                None, cliente_id, barbeiro_id, servico_id, inicio, inicio + timedelta(minutes=serv.duracao_min),
+                valor=serv.preco))
             self.repo.commit()
             return ag
         except sqlite3.IntegrityError:
@@ -123,7 +126,8 @@ class AgendaService:
                 raise ErroRegra("Esse horário não está disponível. Seu agendamento antigo foi mantido.")
             novo = self.repo.inserir_agendamento(Agendamento(
                 None, cliente_id, ag.barbeiro_id, ag.servico_id, novo_inicio,
-                novo_inicio + timedelta(minutes=serv.duracao_min)))
+                novo_inicio + timedelta(minutes=serv.duracao_min),
+                valor=ag.valor if ag.valor is not None else serv.preco))
             self.repo.commit()
             return novo
         except sqlite3.IntegrityError:
@@ -160,3 +164,77 @@ class AgendaService:
             raise ErroRegra("O atendimento ainda não começou.")
         self.repo.mudar_status(ag.id, novo_status, admin_id)
         return self.repo.agendamento(ag.id)
+
+
+class LembreteService:
+    """RF15 / UC14 - envia por e-mail o lembrete dos agendamentos das proximas 24h"""
+
+    def __init__(self, repo, enviador, relogio=datetime.now):
+        self.repo = repo
+        self.enviador = enviador
+        self.agora = relogio
+
+    def montar(self, ag: Agendamento):
+        cli = self.repo.usuario(ag.cliente_id)
+        serv = self.repo.servico(ag.servico_id)
+        barb = self.repo.barbeiro(ag.barbeiro_id)
+        corpo = (f"Olá, {cli['nome']}!\n\n"
+                 f"Passando para lembrar do seu horário na barbearia:\n"
+                 f"{serv.nome} com {barb.nome}\n"
+                 f"{ag.inicio.strftime('%d/%m/%Y às %H:%M')}\n\n"
+                 f"Se não puder vir, cancele ou remarque pelo site até "
+                 f"{ANTECEDENCIA_CANCELAMENTO_H}h antes para liberar o horário.\n")
+        return Lembrete(ag.id, cli["email"], f"Lembrete: {serv.nome} em {ag.inicio.strftime('%d/%m às %H:%M')}",
+                        corpo)
+
+    def enviar_pendentes(self):
+        """retorna (enviados, falhas). Um e-mail com erro nao impede os outros
+        e fica sem marca para ser tentado de novo na proxima rodada."""
+        agora = self.agora()
+        enviados, falhas = [], []
+        for ag in self.repo.agendamentos_sem_lembrete(agora, agora + timedelta(hours=JANELA_LEMBRETE_H)):
+            lem = self.montar(ag)
+            try:
+                self.enviador.enviar(lem.para, lem.assunto, lem.corpo)
+            except Exception as e:  # servidor fora, e-mail recusado etc.
+                falhas.append((lem, str(e)))
+                continue
+            self.repo.marcar_lembrete(ag.id, agora)
+            enviados.append(lem)
+        return enviados, falhas
+
+
+class RelatorioService:
+    """RF16 / UC15 - atendimentos e faturamento por periodo"""
+
+    def __init__(self, repo):
+        self.repo = repo
+
+    def gerar(self, inicio: date, fim: date, barbeiro_id=None):
+        if fim < inicio:
+            raise ErroRegra("A data final precisa ser igual ou depois da inicial.")
+        if (fim - inicio).days > MAX_DIAS_RELATORIO:
+            raise ErroRegra("Escolha um período de até 1 ano.")
+        rel = Relatorio(inicio, fim)
+        por_barb, por_serv = {}, {}
+        for ag in self.repo.agendamentos_no_periodo(inicio, fim):
+            if barbeiro_id and ag.barbeiro_id != barbeiro_id:
+                continue
+            if ag.status == "cancelado":
+                rel.cancelados += 1
+            elif ag.status == "nao_compareceu":
+                rel.nao_compareceu += 1
+            elif ag.status == "concluido":
+                serv = self.repo.servico(ag.servico_id)
+                valor = ag.valor if ag.valor is not None else serv.preco
+                rel.concluidos += 1
+                rel.faturamento += valor
+                for chave, nome, tabela in ((ag.barbeiro_id, self.repo.barbeiro(ag.barbeiro_id).nome, por_barb),
+                                            (ag.servico_id, serv.nome, por_serv)):
+                    linha = tabela.setdefault(chave, LinhaRelatorio(nome))
+                    linha.concluidos += 1
+                    linha.faturamento += valor
+        ordem = lambda l: (-l.faturamento, l.nome)
+        rel.por_barbeiro = sorted(por_barb.values(), key=ordem)
+        rel.por_servico = sorted(por_serv.values(), key=ordem)
+        return rel

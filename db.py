@@ -18,12 +18,15 @@ CREATE TABLE IF NOT EXISTS agendamentos (
   id INTEGER PRIMARY KEY, cliente_id INTEGER NOT NULL REFERENCES usuarios(id),
   barbeiro_id INTEGER NOT NULL REFERENCES barbeiros(id), servico_id INTEGER NOT NULL REFERENCES servicos(id),
   inicio TEXT NOT NULL, fim TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'confirmado',
-  alterado_em TEXT, alterado_por INTEGER);
+  alterado_em TEXT, alterado_por INTEGER, valor REAL, lembrete_enviado_em TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_agenda_ativa ON agendamentos(barbeiro_id, inicio) WHERE status = 'confirmado';
 CREATE TABLE IF NOT EXISTS folgas (
   id INTEGER PRIMARY KEY, barbeiro_id INTEGER NOT NULL REFERENCES barbeiros(id),
   inicio TEXT NOT NULL, fim TEXT NOT NULL, motivo TEXT);
 """
+
+# colunas novas da sprint 3, para bancos criados nas sprints anteriores
+MIGRACOES = {"valor": "REAL", "lembrete_enviado_em": "TEXT"}
 
 
 def conectar(caminho):
@@ -31,6 +34,10 @@ def conectar(caminho):
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(ESQUEMA)
+    existentes = {r["name"] for r in con.execute("PRAGMA table_info(agendamentos)")}
+    for col, tipo in MIGRACOES.items():
+        if col not in existentes:
+            con.execute(f"ALTER TABLE agendamentos ADD COLUMN {col} {tipo}")
     return con
 
 
@@ -98,7 +105,8 @@ class Repositorio:
     # agendamentos
     def _ag(self, r):
         return Agendamento(r["id"], r["cliente_id"], r["barbeiro_id"], r["servico_id"], _dt(r["inicio"]),
-                           _dt(r["fim"]), r["status"], _dt(r["alterado_em"]), r["alterado_por"])
+                           _dt(r["fim"]), r["status"], _dt(r["alterado_em"]), r["alterado_por"],
+                           r["valor"], _dt(r["lembrete_enviado_em"]))
 
     def agendamentos_do_barbeiro(self, bid, dia):
         rows = self.con.execute(
@@ -116,13 +124,32 @@ class Repositorio:
 
     def inserir_agendamento(self, a: Agendamento):
         a.id = self.con.execute(
-            "INSERT INTO agendamentos (cliente_id,barbeiro_id,servico_id,inicio,fim,status) VALUES (?,?,?,?,?,?)",
-            (a.cliente_id, a.barbeiro_id, a.servico_id, a.inicio.isoformat(), a.fim.isoformat(), a.status)).lastrowid
+            "INSERT INTO agendamentos (cliente_id,barbeiro_id,servico_id,inicio,fim,status,valor) VALUES (?,?,?,?,?,?,?)",
+            (a.cliente_id, a.barbeiro_id, a.servico_id, a.inicio.isoformat(), a.fim.isoformat(), a.status,
+             a.valor)).lastrowid
         return a
 
     def mudar_status(self, aid, status, por):
         self.con.execute("UPDATE agendamentos SET status=?, alterado_em=?, alterado_por=? WHERE id=?",
                          (status, datetime.now().isoformat(timespec="seconds"), por, aid))
+
+    # lembretes (sprint 3)
+    def agendamentos_sem_lembrete(self, de: datetime, ate: datetime):
+        rows = self.con.execute(
+            "SELECT * FROM agendamentos WHERE status='confirmado' AND lembrete_enviado_em IS NULL "
+            "AND inicio > ? AND inicio <= ? ORDER BY inicio", (de.isoformat(), ate.isoformat()))
+        return [self._ag(r) for r in rows]
+
+    def marcar_lembrete(self, aid, quando: datetime):
+        self.con.execute("UPDATE agendamentos SET lembrete_enviado_em=? WHERE id=?",
+                         (quando.isoformat(timespec="seconds"), aid))
+
+    # relatorio (sprint 3)
+    def agendamentos_no_periodo(self, de, ate):
+        rows = self.con.execute(
+            "SELECT * FROM agendamentos WHERE substr(inicio,1,10) BETWEEN ? AND ? ORDER BY inicio",
+            (de.isoformat(), ate.isoformat()))
+        return [self._ag(r) for r in rows]
 
     # folgas
     def inserir_folga(self, f: Folga):

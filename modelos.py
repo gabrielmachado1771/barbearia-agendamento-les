@@ -66,6 +66,8 @@ class Agendamento:
     status: str = "confirmado"  # confirmado, cancelado, concluido, nao_compareceu
     alterado_em: datetime | None = None
     alterado_por: int | None = None
+    valor: float | None = None  # preco do servico no momento do agendamento (sprint 3)
+    lembrete_enviado_em: datetime | None = None  # sprint 3
 
     STATUS_ATIVOS = ("confirmado",)
 
@@ -77,3 +79,45 @@ class Agendamento:
 
     def pode_cancelar(self, agora, antecedencia_h=2):
         return self.status == "confirmado" and self.inicio - agora >= timedelta(hours=antecedencia_h)
+
+    def precisa_lembrete(self, agora, janela_h=24):
+        return (self.status == "confirmado" and self.lembrete_enviado_em is None
+                and agora < self.inicio <= agora + timedelta(hours=janela_h))
+
+
+@dataclass
+class Lembrete:
+    """e-mail de lembrete montado para um agendamento (sprint 3)"""
+    agendamento_id: int
+    para: str
+    assunto: str
+    corpo: str
+
+
+@dataclass
+class LinhaRelatorio:
+    nome: str
+    concluidos: int = 0
+    faturamento: float = 0.0
+
+
+@dataclass
+class Relatorio:
+    """relatorio de atendimentos e faturamento num periodo (sprint 3)"""
+    inicio: date
+    fim: date
+    concluidos: int = 0
+    cancelados: int = 0
+    nao_compareceu: int = 0
+    faturamento: float = 0.0
+    por_barbeiro: list = field(default_factory=list)
+    por_servico: list = field(default_factory=list)
+
+    @property
+    def ticket_medio(self):
+        return self.faturamento / self.concluidos if self.concluidos else 0.0
+
+    @property
+    def taxa_falta(self):
+        base = self.concluidos + self.nao_compareceu
+        return self.nao_compareceu / base if base else 0.0

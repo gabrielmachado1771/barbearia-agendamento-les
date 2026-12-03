@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block corpo %}<h1>Relatório de atendimentos</h1>
+<form method="get"><label>De <input type="date" name="inicio" value="{{ rel.inicio.isoformat() if rel else sel.get('inicio','') }}"></label>
+<label>Até <input type="date" name="fim" value="{{ rel.fim.isoformat() if rel else sel.get('fim','') }}"></label>
+<label>Barbeiro <select name="barbeiro"><option value="">Todos</option>{% for b in barbeiros %}<option value="{{ b.id }}" {% if sel.get('barbeiro')==b.id|string %}selected{% endif %}>{{ b.nome }}</option>{% endfor %}</select></label>
+<button>Gerar</button> <button name="formato" value="csv">Baixar CSV</button></form>
+{% if erro %}<p class="aviso">{{ erro }}</p>{% endif %}
+{% if rel %}
+<div class="cards"><div><b>R$ {{ (rel.faturamento)|brl }}</b>faturamento</div><div><b>{{ rel.concluidos }}</b>atendimentos</div>
+<div><b>R$ {{ (rel.ticket_medio)|brl }}</b>ticket médio</div><div><b>{{ rel.cancelados }}</b>cancelados</div><div><b>{{ rel.nao_compareceu }}</b>faltas ({{ '%.0f'|format(rel.taxa_falta*100) }}%)</div></div>
+{% if not rel.concluidos %}<p>Nenhum atendimento concluído nesse período.</p>{% endif %}
+{% for titulo, linhas in [('Por barbeiro', rel.por_barbeiro), ('Por serviço', rel.por_servico)] %}{% if linhas %}<h2>{{ titulo }}</h2>
+<table><tr><th>Nome</th><th>Atendimentos</th><th>Faturamento</th></tr>{% for l in linhas %}<tr><td>{{ l.nome }}</td><td>{{ l.concluidos }}</td><td>R$ {{ (l.faturamento)|brl }}</td></tr>{% endfor %}</table>{% endif %}{% endfor %}
+{% endif %}{% endblock %}

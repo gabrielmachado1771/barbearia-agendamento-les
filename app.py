@@ -1,19 +1,24 @@
+import csv
+import io
 import os
 import secrets
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from functools import wraps
 
-from flask import Flask, g, render_template, request, redirect, url_for, session, flash, abort
+from flask import Flask, g, render_template, request, redirect, url_for, session, flash, abort, Response
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from db import conectar, Repositorio
-from regras import AgendaService, CatalogoService, ErroRegra
+from notificacao import enviador_padrao
+from regras import AgendaService, CatalogoService, LembreteService, RelatorioService, ErroRegra
 
 
-def criar_app(caminho_db="barbearia.db", relogio=datetime.now):
+def criar_app(caminho_db="barbearia.db", relogio=datetime.now, enviador=None):
     app = Flask(__name__)
     app.secret_key = os.environ.get("SECRET_KEY", secrets.token_hex(16))
     app.config["DB"] = caminho_db
+    enviador = enviador or enviador_padrao()
+    app.jinja_env.filters["brl"] = lambda v: f"{v:,.2f}".replace(",", "#").replace(".", ",").replace("#", ".")
 
     def repo():
         if "repo" not in g:
@@ -25,6 +30,9 @@ def criar_app(caminho_db="barbearia.db", relogio=datetime.now):
 
     def catalogo():
         return CatalogoService(repo())
+
+    def lembretes():
+        return LembreteService(repo(), enviador, relogio)
 
     @app.teardown_appcontext
     def fechar(_):
@@ -214,7 +222,7 @@ def criar_app(caminho_db="barbearia.db", relogio=datetime.now):
     @app.route("/admin/agenda")
     @login_obrigatorio("admin")
     def admin_agenda():
-        dia = date.fromisoformat(request.args.get("dia", date.today().isoformat()))
+        dia = date.fromisoformat(request.args.get("dia", relogio().date().isoformat()))
         return render_template("admin_agenda.html", dia=dia, agenda=agenda().agenda_do_dia(dia),
                                serv=repo().servico, cli=repo().usuario)
 
@@ -228,8 +236,62 @@ def criar_app(caminho_db="barbearia.db", relogio=datetime.now):
             flash(str(e))
         return redirect(url_for("admin_agenda", dia=request.form.get("dia")))
 
+    # ---------- sprint 3 ----------
+    @app.route("/admin/lembretes", methods=["GET", "POST"])
+    @login_obrigatorio("admin")
+    def admin_lembretes():
+        enviados, falhas = [], []
+        if request.method == "POST":
+            enviados, falhas = lembretes().enviar_pendentes()
+            flash(f"{len(enviados)} lembrete(s) enviado(s)." + (f" {len(falhas)} falharam e serão tentados de novo."
+                                                                 if falhas else ""))
+        agora = relogio()
+        pendentes = repo().agendamentos_sem_lembrete(agora, agora + timedelta(hours=24))
+        return render_template("admin_lembretes.html", pendentes=pendentes, enviados=enviados, falhas=falhas,
+                               serv=repo().servico, cli=repo().usuario, barb=repo().barbeiro)
+
+    @app.route("/admin/relatorio")
+    @login_obrigatorio("admin")
+    def admin_relatorio():
+        hoje = relogio().date()
+        a = request.args
+        rel, erro = None, None
+        try:
+            ini = date.fromisoformat(a.get("inicio") or hoje.replace(day=1).isoformat())
+            fim = date.fromisoformat(a.get("fim") or hoje.isoformat())
+            bid = int(a["barbeiro"]) if a.get("barbeiro") else None
+            rel = RelatorioService(repo()).gerar(ini, fim, bid)
+        except ErroRegra as e:
+            erro = str(e)
+        except ValueError:
+            erro = "Datas inválidas."
+        if rel and a.get("formato") == "csv":
+            buf = io.StringIO()
+            w = csv.writer(buf, delimiter=";")
+            w.writerow(["Relatório", f"{rel.inicio:%d/%m/%Y} a {rel.fim:%d/%m/%Y}"])
+            w.writerow(["Concluídos", rel.concluidos])
+            w.writerow(["Cancelados", rel.cancelados])
+            w.writerow(["Não compareceu", rel.nao_compareceu])
+            w.writerow(["Faturamento", f"{rel.faturamento:.2f}".replace(".", ",")])
+            for titulo, linhas in (("Barbeiro", rel.por_barbeiro), ("Serviço", rel.por_servico)):
+                w.writerow([])
+                w.writerow([titulo, "Atendimentos", "Faturamento"])
+                for l in linhas:
+                    w.writerow([l.nome, l.concluidos, f"{l.faturamento:.2f}".replace(".", ",")])
+            return Response("﻿" + buf.getvalue(), mimetype="text/csv",
+                            headers={"Content-Disposition": f"attachment; filename=relatorio_{rel.inicio}_{rel.fim}.csv"})
+        return render_template("admin_relatorio.html", rel=rel, erro=erro, sel=a,
+                               barbeiros=repo().barbeiros(so_ativos=False))
+
+    @app.cli.command("enviar-lembretes")
+    def cmd_enviar_lembretes():
+        """para rodar de hora em hora no agendador do servidor (cron)"""
+        enviados, falhas = lembretes().enviar_pendentes()
+        print(f"{len(enviados)} enviados, {len(falhas)} falhas")
+
     return app
 
 
+# lembretes pelo cron:  flask --app "app:criar_app()" enviar-lembretes
 if __name__ == "__main__":
     criar_app().run(debug=True)
