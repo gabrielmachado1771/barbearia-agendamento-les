@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block corpo %}<h1>Meus agendamentos</h1>
+{% if not ags %}<p>Você ainda não tem agendamentos. <a href="/agendar">Agendar agora</a></p>{% endif %}
+<table>{% for a in ags %}{% set s = serv(a.servico_id) %}<tr><td>{{ a.inicio.strftime('%d/%m %H:%M') }}</td><td>{{ s.nome }}</td><td>{{ barb(a.barbeiro_id).nome }}</td><td>R$ {{ '%.2f'|format(s.preco) }}</td><td>{{ a.status }}</td>
+<td>{% if a.status=='confirmado' %}<a href="/agendamentos/{{a.id}}/reagendar">Reagendar</a>
+<form method="post" action="/agendamentos/{{a.id}}/cancelar" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Cancelar</button></form>{% endif %}</td></tr>{% endfor %}</table>{% endblock %}

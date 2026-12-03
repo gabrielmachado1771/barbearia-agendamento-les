@@ -1,0 +1,6 @@
+{% extends 'base.html' %}{% block corpo %}<h1>Agenda de {{ dia.strftime('%d/%m/%Y') }}</h1>
+<form method="get"><input type="date" name="dia" value="{{ dia.isoformat() }}"><button>Ver</button></form>
+{% for b, ags in agenda %}<h2>{{ b.nome }}</h2>{% if not ags %}<p>Sem agendamentos.</p>{% endif %}
+<table>{% for a in ags %}<tr><td>{{ a.inicio.strftime('%H:%M') }}–{{ a.fim.strftime('%H:%M') }}</td><td>{{ cli(a.cliente_id)['nome'] }}</td><td>{{ serv(a.servico_id).nome }}</td><td>{{ a.status }}</td>
+<td>{% if a.status=='confirmado' %}<form method="post" action="/admin/agendamentos/{{a.id}}/status" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="dia" value="{{ dia.isoformat() }}">
+<button name="status" value="concluido">Concluído</button><button name="status" value="nao_compareceu">Não compareceu</button></form>{% endif %}</td></tr>{% endfor %}</table>{% endfor %}{% endblock %}

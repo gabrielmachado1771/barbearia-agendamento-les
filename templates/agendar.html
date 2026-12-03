@@ -1,0 +1,17 @@
+{% extends 'base.html' %}{% block corpo %}
+{% if reagendar %}<h1>Reagendar</h1><p>Escolha o novo dia e horário. O serviço e o barbeiro continuam os mesmos.</p>
+{% else %}<h1>Novo agendamento</h1>{% endif %}
+<form method="get">
+{% if not reagendar %}
+<label>Serviço <select name="servico">{% for s in servicos %}<option value="{{s.id}}" {% if sel.get('servico')==s.id|string %}selected{% endif %}>{{s.nome}} — R$ {{'%.2f'|format(s.preco)}} ({{s.duracao_min}} min)</option>{% endfor %}</select></label>
+<label>Barbeiro <select name="barbeiro">{% for b in barbeiros %}<option value="{{b.id}}" {% if sel.get('barbeiro')==b.id|string %}selected{% endif %}>{{b.nome}}</option>{% endfor %}</select></label>
+{% endif %}
+<label>Dia <input type="date" name="dia" value="{{ sel.get('dia','') }}" required></label><button>Ver horários</button></form>
+{% if erro %}<p class="aviso">{{ erro }}</p>{% endif %}
+{% if sel.get('dia') and not erro %}
+  {% if horarios %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="servico" value="{{ sel.get('servico','') }}"><input type="hidden" name="barbeiro" value="{{ sel.get('barbeiro','') }}">
+  <div class="horarios">{% for h in horarios %}<label><input type="radio" name="horario" value="{{ h.isoformat() }}" required> {{ h.strftime('%H:%M') }}</label>{% endfor %}</div>
+  <button>Confirmar</button></form>
+  {% else %}<p class="aviso">Nenhum horário livre nesse dia. Tente outro dia ou outro barbeiro.</p>{% endif %}
+{% endif %}{% endblock %}

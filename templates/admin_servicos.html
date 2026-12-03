@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block corpo %}<h1>Serviços</h1>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><label>Nome <input name="nome"></label><label>Preço <input name="preco" type="number" step="0.01"></label><label>Duração (min) <input name="duracao" type="number"></label><button>Adicionar</button></form>
+<table>{% for s in servicos %}<tr><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ s.id }}">
+<td><input name="nome" value="{{ s.nome }}"></td><td><input name="preco" value="{{ s.preco }}"></td><td><input name="duracao" value="{{ s.duracao_min }}"></td>
+<td><select name="ativo"><option value="1" {% if s.ativo %}selected{% endif %}>Ativo</option><option value="0" {% if not s.ativo %}selected{% endif %}>Inativo</option></select></td><td><button>Salvar</button></td></form></tr>{% endfor %}</table>{% endblock %}
